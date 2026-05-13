@@ -1,0 +1,211 @@
+---
+title: "Session 5 Exercise: Causation vs. Correlation"
+subtitle: "Quantitative Data Science · Europa-Universität Flensburg"
+author: "Your name here"
+date: "2026-05-21"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    number-sections: true
+    code-tools: true
+    self-contained: true
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+::: {.callout-note}
+**Business question:** *Is there a gender wage gap among US workers — and what does a regression tell us about its causes?*
+
+Work through the tasks below in order. For each task, write your R code in the provided chunk and your interpretation directly below it. Aim for complete sentences — imagine you are explaining your findings to a manager who has not studied econometrics.
+
+You have approximately **50 minutes** for the core tasks.
+:::
+
+---
+
+# Setup
+
+Run this chunk first. It loads the raw CPS MORG data, cleans it, and creates the variables you will use throughout the exercise.
+
+```{r}
+library(tidyverse)
+library(broom)
+library(modelsummary)
+library(patchwork)
+
+raw <- read_csv("data/morg-2014-emp.csv", show_col_types = FALSE)
+
+cps <- raw |>
+  filter(
+    !is.na(earnwke), earnwke > 0,
+    !is.na(uhours),  uhours  > 0,
+    !is.na(occ2012), !is.na(grade92),
+    !is.na(age), !is.na(sex)
+  ) |>
+  mutate(
+    wage   = earnwke / uhours,
+    female = as.integer(sex == 2),
+    educ   = grade92,
+    occ    = factor(occ2012)
+  ) |>
+  filter(wage > 0, wage < 500) |>
+  select(wage, female, age, educ, occ)
+```
+
+The dataset contains workers from the 2014 US Current Population Survey. Variables:
+
+| Variable | Description |
+|---|---|
+| `wage` | Hourly wage (USD) = weekly earnings / usual hours |
+| `female` | 1 = female, 0 = male |
+| `age` | Age in years |
+| `educ` | Educational attainment (CPS grade92 scale: 31–46) |
+| `occ` | Occupation code (Census 2010), treated as a factor |
+
+---
+
+# Task 1 — Exploring the gap {#task-1}
+
+**1a.** Compute median hourly wage and median log wage by gender. Present the results in a tidy table. How large is the raw gap in percentage terms?
+
+```{r}
+# your code
+```
+
+*Your answer:*
+
+**1b.** Build a density plot of `log(wage)` by gender using `ggplot2`. Give it a clear title and axis labels.
+
+```{r}
+# your code
+```
+
+*Your answer:* What does the shape of the distribution tell you? Is the difference entirely explained by a shift in the centre, or does the spread also differ?
+
+---
+
+# Task 2 — The three-model progression {#task-2}
+
+Estimate the following three specifications:
+
+```{r}
+m1 <- lm(log(wage) ~ female,                    data = cps)
+m2 <- lm(log(wage) ~ female + age + educ,        data = cps)
+m3 <- lm(log(wage) ~ female + age + educ + occ,  data = cps)
+```
+
+**2a.** Display all three models in a single `modelsummary()` table. Show only the `female`, `age`, and `educ` coefficients (hide the occupation dummies using `coef_map`).
+
+```{r}
+# modelsummary(list(...), coef_map = c(...), gof_omit = "AIC|BIC|Log|F|RMSE", stars = TRUE)
+```
+
+**2b.** For each model, write 3–5 sentences answering: *"What causal claim, if any, can this model support — and why?"*
+
+Think about: is the `female` coefficient a measure of discrimination? What would need to be true for a causal interpretation to hold?
+
+*Model 1 — Your answer:*
+
+*Model 2 — Your answer:*
+
+*Model 3 — Your answer:*
+
+---
+
+# Task 3 — Causal reasoning {#task-3}
+
+**3a.** Consider the relationship between gender, occupation, and wages. Is occupation a **confounder**, **mediator**, or **collider** in this causal structure?
+
+To help you decide, answer these questions first:
+
+- Does gender affect which occupation a person enters? (Yes / No / Partially — explain)
+- Does occupation affect wages? (Yes / No — explain)
+- Is there a direct effect of gender on wages that does *not* go through occupation?
+
+*Your answer:*
+
+**3b.** If gender discrimination causes occupational sorting (i.e. women are pushed toward lower-paying occupations by social and structural forces), what happens to the interpretation of the `female` coefficient when we control for occupation in Model 3?
+
+Choose the best description and explain your reasoning:
+
+a. The coefficient becomes a more precise estimate of total discrimination
+b. The coefficient estimates a different, narrower quantity: the direct pay gap *within* occupations
+c. The coefficient is now unbiased because we have controlled for more variables
+d. The coefficient is biased upward because we are over-controlling
+
+*Your answer:*
+
+**3c.** Name one variable that is *not* in this dataset but that you would expect to be a genuine confounder (not a mediator) for the gender–wage relationship. Use the direction-of-bias rule to predict whether omitting it overstates or understates the measured gender gap.
+
+*Your answer:*
+
+---
+
+# Task 4 — Analytical narrative {#task-4}
+
+Quarto skill: write a short analytical narrative using the evidence from Tasks 2 and 3.
+
+Structure your answer using:
+
+- Section headers (e.g. `## The raw gap`, `## Controlling for demographics`, `## The occupation question`)
+- At least one `{.callout-important}` box for the key methodological caveat
+- At least one inline R value — for example, report the Model 1 coefficient as:
+
+```r
+`r round(coef(m1)["female"], 3)`
+```
+
+Here is a template to complete:
+
+---
+
+## The raw gap
+
+The raw gender wage gap in the 2014 CPS is `r FILL_IN`%. [Continue with 2–3 sentences describing what this means and what it does not mean.]
+
+## Controlling for demographics
+
+Adding age and education to the model changes the estimated gap to `r FILL_IN`. [Explain what these controls are doing: are they confounders or mediators? What back-door paths are they closing?]
+
+## The occupation question
+
+::: {.callout-important}
+[State the key caveat about adding occupation as a control.]
+:::
+
+[1–2 sentences: what does Model 3 actually answer?]
+
+---
+
+*Complete the template above and render the document.*
+
+---
+
+# Bonus — Alternative DAG scenario {#bonus}
+
+*Complete if you finish the core tasks early.*
+
+A firm's analyst presents the following finding:
+
+> *"We ran a regression of sales on advertising spend. The coefficient is positive and significant. We conclude that advertising causes sales."*
+
+You suspect this is too hasty.
+
+**B1.** Sketch (in words or a simple diagram) a DAG for the advertising-sales relationship. Include at minimum: advertising spend, sales revenue, product quality. Think about whether product quality affects one, both, or neither of the other two variables.
+
+*Your DAG description:*
+
+**B2.** Classify the role of product quality in your DAG: confounder, mediator, or collider?
+
+*Your answer:*
+
+**B3.** The analyst says: *"We also added a control for marketing manager experience, because experienced managers both spend more on advertising and tend to work at firms with better products."* Is this a good idea? What structural role does manager experience play?
+
+*Your answer:*
+
+**B4.** What identification strategy would actually be needed to establish that advertising *causes* sales? (No need for a formal answer — a sentence describing the research design is enough.)
+
+*Your answer:*
